@@ -1,0 +1,430 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  STUDENT
+  COMPANY
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CompanyApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum JobStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  CLOSED
+  BLOCKED
+  REJECTED
+}
+
+enum WorkMode {
+  ONSITE
+  HYBRID
+  REMOTE
+  FLEXIBLE
+}
+
+enum ApplicationStatus {
+  SENT
+  IN_REVIEW
+  SHORTLISTED
+  INTERVIEW
+  APPROVED
+  REJECTED
+  CANCELLED_BY_STUDENT
+}
+
+enum LanguageLevel {
+  BASIC
+  INTERMEDIATE
+  ADVANCED
+  FLUENT
+  NATIVE
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum ConsentType {
+  TERMS
+  PRIVACY
+  DATA_SHARING
+  TALENT_BANK
+}
+
+enum NotificationType {
+  APPLICATION
+  JOB
+  ADMIN
+  SYSTEM
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  APPROVE
+  REJECT
+  BLOCK
+  SUSPEND
+  DELETE
+  STATUS_CHANGE
+}
+
+model User {
+  id                  String                     @id @default(cuid())
+  name                String
+  email               String                     @unique
+  passwordHash        String
+  role                UserRole
+  status              UserStatus                 @default(PENDING)
+  emailVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int                        @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  deletedAt           DateTime?
+  studentProfile      StudentProfile?
+  companyProfile      CompanyProfile?
+  notifications       Notification[]
+  consents            Consent[]
+  auditLogs           AuditLog[]                 @relation("AuditActor")
+  statusChanges       ApplicationStatusHistory[] @relation("StatusChangedBy")
+  approvedCompanies   CompanyProfile[]           @relation("CompanyApprovedBy")
+  approvedJobs        Job[]                      @relation("JobApprovedBy")
+
+  @@index([status, deletedAt])
+  @@index([createdAt, id])
+}
+
+model StudentProfile {
+  id                 String            @id @default(cuid())
+  userId             String            @unique
+  city               String?
+  semester           Int?
+  availability       String?
+  workMode           WorkMode          @default(FLEXIBLE)
+  summary            String?           @db.Text
+  phone              String?
+  linkedinUrl        String?
+  visibleToCompanies Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills             StudentSkill[]
+  languages          StudentLanguage[]
+  experiences        Experience[]
+  projects           AcademicProject[]
+  certificates       Certificate[]
+  applications       Application[]
+  savedByCompanies   SavedCandidate[]
+  interests          StudentInterest[]
+  interviews         Interview[]
+
+  @@index([visibleToCompanies, deletedAt, createdAt, id])
+  @@index([createdAt, id])
+}
+
+model CompanyProfile {
+  id              String                @id @default(cuid())
+  userId          String                @unique
+  legalName       String
+  tradeName       String
+  cnpj            String                @unique
+  address         String?
+  city            String?
+  state           String?
+  site            String?
+  description     String?               @db.Text
+  approvalStatus  CompanyApprovalStatus @default(PENDING)
+  approvedAt      DateTime?
+  approvedById    String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  deletedAt       DateTime?
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedBy      User?                 @relation("CompanyApprovedBy", fields: [approvedById], references: [id])
+  jobs            Job[]
+  savedCandidates SavedCandidate[]
+  interviews      Interview[]
+
+  @@index([approvalStatus, deletedAt])
+  @@index([approvalStatus, createdAt, id])
+  @@index([createdAt, id])
+}
+
+model ProfessionalArea {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  slug      String            @unique
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  jobs      Job[]
+  students  StudentInterest[]
+}
+
+model StudentInterest {
+  id        String           @id @default(cuid())
+  studentId String
+  areaId    String
+  createdAt DateTime         @default(now())
+  student   StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  area      ProfessionalArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, areaId])
+}
+
+model Job {
+  id               String            @id @default(cuid())
+  companyId        String
+  areaId           String?
+  title            String
+  slug             String
+  description      String            @db.Text
+  requirements     String?           @db.Text
+  responsibilities String?           @db.Text
+  benefits         String?           @db.Text
+  location         String?
+  workMode         WorkMode          @default(HYBRID)
+  workload         String?
+  salaryRange      String?
+  status           JobStatus         @default(PENDING_APPROVAL)
+  approvedAt       DateTime?
+  approvedById     String?
+  closesAt         DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+  company          CompanyProfile    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  area             ProfessionalArea? @relation(fields: [areaId], references: [id])
+  approvedBy       User?             @relation("JobApprovedBy", fields: [approvedById], references: [id])
+  applications     Application[]
+
+  @@unique([companyId, slug])
+  @@index([status])
+  @@index([status, deletedAt, closesAt])
+  @@index([status, deletedAt, createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([companyId, createdAt, id])
+  @@index([createdAt, id])
+  @@index([areaId])
+}
+
+model Application {
+  id          String                     @id @default(cuid())
+  jobId       String
+  studentId   String
+  coverLetter String?                    @db.Text
+  status      ApplicationStatus          @default(SENT)
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+  withdrawnAt DateTime?
+  job         Job                        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  student     StudentProfile             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  histories   ApplicationStatusHistory[]
+  interviews  Interview[]
+
+  @@unique([jobId, studentId])
+  @@index([status])
+  @@index([studentId, createdAt, id])
+  @@index([jobId, createdAt, id])
+  @@index([createdAt, id])
+}
+
+model Skill {
+  id          String         @id @default(cuid())
+  name        String         @unique
+  slug        String         @unique
+  description String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  students    StudentSkill[]
+}
+
+model StudentSkill {
+  id        String         @id @default(cuid())
+  studentId String
+  skillId   String
+  level     String?
+  createdAt DateTime       @default(now())
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  skill     Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, skillId])
+}
+
+model Language {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  slug      String            @unique
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  students  StudentLanguage[]
+}
+
+model StudentLanguage {
+  id         String         @id @default(cuid())
+  studentId  String
+  languageId String
+  level      LanguageLevel
+  createdAt  DateTime       @default(now())
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  language   Language       @relation(fields: [languageId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, languageId])
+}
+
+model Experience {
+  id          String         @id @default(cuid())
+  studentId   String
+  companyName String
+  roleTitle   String
+  description String?        @db.Text
+  startDate   DateTime
+  endDate     DateTime?
+  current     Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model AcademicProject {
+  id          String         @id @default(cuid())
+  studentId   String
+  title       String
+  description String         @db.Text
+  role        String?
+  link        String?
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Certificate {
+  id            String         @id @default(cuid())
+  studentId     String
+  name          String
+  issuer        String
+  issuedAt      DateTime?
+  expiresAt     DateTime?
+  credentialUrl String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  student       StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model SavedCandidate {
+  id        String         @id @default(cuid())
+  companyId String
+  studentId String
+  note      String?        @db.Text
+  createdAt DateTime       @default(now())
+  company   CompanyProfile @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, studentId])
+  @@index([companyId, createdAt, id])
+}
+
+model Interview {
+  id            String          @id @default(cuid())
+  applicationId String
+  companyId     String
+  studentId     String
+  scheduledAt   DateTime
+  modality      WorkMode        @default(HYBRID)
+  location      String?
+  notes         String?         @db.Text
+  status        InterviewStatus @default(SCHEDULED)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  company       CompanyProfile  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  student       StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(cuid())
+  applicationId String
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  changedById   String?
+  note          String?            @db.Text
+  createdAt     DateTime           @default(now())
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedBy     User?              @relation("StatusChangedBy", fields: [changedById], references: [id])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  title     String
+  body      String           @db.Text
+  type      NotificationType @default(SYSTEM)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Consent {
+  id            String      @id @default(cuid())
+  userId        String
+  type          ConsentType
+  granted       Boolean     @default(true)
+  policyVersion String?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime    @default(now())
+  revokedAt     DateTime?
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  actorId   String?
+  action    AuditAction
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ipAddress String?
+  createdAt DateTime    @default(now())
+  actor     User?       @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([entity, entityId])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int      @default(1)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}

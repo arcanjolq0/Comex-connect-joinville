@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.next
+node_modules
+*.log
+tsconfig.tsbuildinfo
+compose.yml
+INICIAR_COMEX.bat
+PARAR_COMEX.bat
+scripts/start-comex.ps1
+scripts/stop-comex.ps1
